@@ -3,10 +3,15 @@
   "version": "3.2.1",
   "private": true,
   "description": "D剪 · AI 视频剪辑 — 标准 DSH 插件：与 AI 协同剪辑视频（时间线引擎、右侧栏剪辑面板、djian_* 原生工具、资源库面板）",
+  "author": { "name": "Loliyer520" },
+  "repository": { "type": "git", "url": "git+https://github.com/Loliyer520/dsh-video-editor.git" },
+  "homepage": "https://github.com/Loliyer520/dsh-video-editor#readme",
+  "bugs": { "url": "https://github.com/Loliyer520/dsh-video-editor/issues" },
   "main": "dist/plugin/index.js",
   "exports": {
     ".": "./dist/plugin/index.js",
     "./client": "./dist/plugin/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
   "files": [
@@ -53,6 +58,7 @@
     "start:engine": "npm run build:engine && node packages/webui/server/index.mjs",
     "pack": "node packages/pack/scripts/build-dspack.mjs",
     "build:plugin": "node packages/plugin/scripts/build-plugin.mjs",
+    "check:plugin": "node packages/plugin/scripts/check-plugin.mjs",
     "test:host": "npm run build:engine && node tests/integration/dsh-host.mjs",
     "serve:dsh": "npm run build:engine && node tests/integration/dsh-serve.mjs",
     "pack:check": "node packages/pack/scripts/build-dspack.mjs --check-only",

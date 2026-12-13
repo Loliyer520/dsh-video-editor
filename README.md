@@ -92,7 +92,8 @@ D剪 同时是一个标准 DSH 插件包：仓库根 `package.json` 声明 `dsh.
 
 - **DSH Web / 官方桌面版**：设置 → 插件 → 安装，填本仓库地址 `Loliyer520/dsh-video-editor`（plugin-manager 会 pin 到具体 commit）
 - **dsh CLI**：`dsh plugin install github:Loliyer520/dsh-video-editor`
-- 兼容 `engines.dsh`: `>=0.2.0-rc.2 <0.3.0`，与整合包同一基线
+- 兼容 `engines.dsh`: `>=0.2.0-rc.2 <0.3.0`，与整合包同一基线。0.3 改了工具扩展接口（原工具执行器改为可组合的 Native/PTC 注册表），本插件尚未迁移，装 0.3 会被版本检查拒绝，属预期行为
+- 发布前跑 `npm run check:plugin` 做 DSH 插件格式自检（manifest 声明 / patch 结构 / 产物完整性 / 版本一致性）
 
 安装后首次会话时，宿主插件在本机拉起引擎服务（5180 起，端口占用自动顺延），插件卸载/停用时随之结束；不再需要 DSHL 的 services 托管。渲染仍优先用本机较新的 Chrome / Edge（≥ 120，新版无头模式），失败时自动改用 Remotion 自带的无头浏览器。仓库构建产物（`dist/plugin/`）随仓库分发；从源码构建见「开发」。
 
