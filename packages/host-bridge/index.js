@@ -108,6 +108,8 @@ function registerTools(ctx, { client, resolve, presence, images, log }) {
       name: tool.name,
       description: tool.description,
       parameters: tool.parameters,
+      // D剪工具调用本机引擎 HTTP 接口，不绑定远程 exec-host（DSH 0.2 忽略该字段，0.3 避免远程主机报 HOST_UNSUPPORTED）
+      host: 'independent',
       timeoutMs: tool.name === 'djian_frame' ? 200_000 : tool.name === 'djian_image' ? 600_000 : 130_000,
       output: {
         schema: { description: 'D剪工具结果；message 为给模型的摘要' },
@@ -135,10 +137,20 @@ function registerTools(ctx, { client, resolve, presence, images, log }) {
 
 function registerActivity(ctx, { client, resolve, sessions, presence, config, log }) {
   // 宿主重启后从会话历史恢复上次注入到的修订号，避免把旧修改重复告诉模型
-  const recoverInjectedRev = (agent) => {
+  const recoverInjectedRev = async (agent) => {
     try {
       const session = agent.session;
-      for (let seq = session.seq - 1, scanned = 0; seq >= 0 && scanned < 3000; seq--, scanned++) {
+      const end = session.seq;
+      const start = Math.max(0, end - 3000);
+      if (typeof session.readEvents === 'function') {
+        const events = await session.readEvents(start, end);
+        for (let i = events.length - 1; i >= 0; i--) {
+          const ev = events[i];
+          if (ev?.type === 'user/message' && ev.data?.source?.kind === 'djian-activity') return parseInjectedRev(ev.data.content?.[0]?.text);
+        }
+        return undefined;
+      }
+      for (let seq = end - 1; seq >= start; seq--) {
         const ev = session.eventAt(seq);
         if (ev?.type === 'user/message' && ev.data?.source?.kind === 'djian-activity') return parseInjectedRev(ev.data.content?.[0]?.text);
       }
@@ -152,7 +164,7 @@ function registerActivity(ctx, { client, resolve, sessions, presence, config, lo
     if (!sid) return decision;
     try {
       const state = await Promise.race([resolve(sid), new Promise((_, rej) => setTimeout(() => rej(new Error('项目解析超时')), 1500))]);
-      if (state.lastInjectedRev === undefined) state.lastInjectedRev = recoverInjectedRev(payload.agent);
+      if (state.lastInjectedRev === undefined) state.lastInjectedRev = await recoverInjectedRev(payload.agent);
       const [text, style] = await Promise.all([
         buildActivity(client, state, { step: payload.step, signal: payload.signal }),
         payload.step === 1

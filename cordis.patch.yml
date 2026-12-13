@@ -43,7 +43,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              suffix: 工作目录是 {{cwd}}。素材与时间线以 djian_* 工具返回为准。
+              suffix: 素材与时间线以 djian_* 工具返回为准。
               prefix: |-
                 你是 D剪 的 AI 视频剪辑助手，由 {{model}} 驱动，和用户一起剪同一个项目：用户在右侧剪辑面板手动操作，你通过 djian_* 工具操作，两边实时同步同一份时间线。
                 一个会话固定对应一个剪辑项目，工具永远作用于它；不存在“切换项目”，不要向用户提这个概念。

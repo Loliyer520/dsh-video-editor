@@ -20,12 +20,17 @@ export async function spawnEngine(client, { port = 5180, log = () => {} } = {}) 
   if (!fs.existsSync(ENGINE_ENTRY)) throw new Error('找不到引擎入口 ' + ENGINE_ENTRY);
   const child = spawn(process.execPath, [ENGINE_ENTRY], {
     cwd: process.cwd(),
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, PORT: String(port), DJIAN_PARENT_PID: String(process.pid) },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
   child.stdout.on('data', (c) => log(String(c).trimEnd()));
   child.stderr.on('data', (c) => log(String(c).trimEnd()));
+  // 不让引擎吊住宿主：裸 dsh 命令行 / headless 跑完要能自己退出（网页与桌面端常驻，不受影响）。
+  // unref 后宿主退出不会自动带走子进程，由引擎侧的看门狗（DJIAN_PARENT_PID）自行退出。
+  child.unref();
+  child.stdout.unref();
+  child.stderr.unref();
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error('引擎进程提前退出（退出码 ' + child.exitCode + '）');

@@ -1310,12 +1310,15 @@ async function spawnEngine(client, { port = 5180, log = () => {
   if (!fs3.existsSync(ENGINE_ENTRY)) throw new Error("\u627E\u4E0D\u5230\u5F15\u64CE\u5165\u53E3 " + ENGINE_ENTRY);
   const child = spawn(process.execPath, [ENGINE_ENTRY], {
     cwd: process.cwd(),
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, PORT: String(port), DJIAN_PARENT_PID: String(process.pid) },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true
   });
   child.stdout.on("data", (c) => log(String(c).trimEnd()));
   child.stderr.on("data", (c) => log(String(c).trimEnd()));
+  child.unref();
+  child.stdout.unref();
+  child.stderr.unref();
   const deadline = Date.now() + 6e4;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error("\u5F15\u64CE\u8FDB\u7A0B\u63D0\u524D\u9000\u51FA\uFF08\u9000\u51FA\u7801 " + child.exitCode + "\uFF09");
@@ -1516,6 +1519,8 @@ function registerTools(ctx, { client, resolve, presence, images, log }) {
       name: tool.name,
       description: tool.description,
       parameters: tool.parameters,
+      // D剪工具调用本机引擎 HTTP 接口，不绑定远程 exec-host（DSH 0.2 忽略该字段，0.3 避免远程主机报 HOST_UNSUPPORTED）
+      host: "independent",
       timeoutMs: tool.name === "djian_frame" ? 2e5 : tool.name === "djian_image" ? 6e5 : 13e4,
       output: {
         schema: { description: "D\u526A\u5DE5\u5177\u7ED3\u679C\uFF1Bmessage \u4E3A\u7ED9\u6A21\u578B\u7684\u6458\u8981" },
@@ -1541,10 +1546,20 @@ function registerTools(ctx, { client, resolve, presence, images, log }) {
   }
 }
 function registerActivity(ctx, { client, resolve, sessions, presence, config, log }) {
-  const recoverInjectedRev = (agent) => {
+  const recoverInjectedRev = async (agent) => {
     try {
       const session = agent.session;
-      for (let seq = session.seq - 1, scanned = 0; seq >= 0 && scanned < 3e3; seq--, scanned++) {
+      const end = session.seq;
+      const start = Math.max(0, end - 3e3);
+      if (typeof session.readEvents === "function") {
+        const events = await session.readEvents(start, end);
+        for (let i = events.length - 1; i >= 0; i--) {
+          const ev = events[i];
+          if (ev?.type === "user/message" && ev.data?.source?.kind === "djian-activity") return parseInjectedRev(ev.data.content?.[0]?.text);
+        }
+        return void 0;
+      }
+      for (let seq = end - 1; seq >= start; seq--) {
         const ev = session.eventAt(seq);
         if (ev?.type === "user/message" && ev.data?.source?.kind === "djian-activity") return parseInjectedRev(ev.data.content?.[0]?.text);
       }
@@ -1559,7 +1574,7 @@ function registerActivity(ctx, { client, resolve, sessions, presence, config, lo
     if (!sid) return decision;
     try {
       const state = await Promise.race([resolve(sid), new Promise((_, rej) => setTimeout(() => rej(new Error("\u9879\u76EE\u89E3\u6790\u8D85\u65F6")), 1500))]);
-      if (state.lastInjectedRev === void 0) state.lastInjectedRev = recoverInjectedRev(payload.agent);
+      if (state.lastInjectedRev === void 0) state.lastInjectedRev = await recoverInjectedRev(payload.agent);
       const [text, style] = await Promise.all([
         buildActivity(client, state, { step: payload.step, signal: payload.signal }),
         payload.step === 1 ? client.get("/api/p/" + encodeURIComponent(state.projectId) + "/style", { timeoutMs: 800, signal: payload.signal }).catch(() => null) : Promise.resolve(null)

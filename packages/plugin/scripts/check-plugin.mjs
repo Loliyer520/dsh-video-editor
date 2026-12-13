@@ -41,6 +41,8 @@ for (const field of ['- id:', 'name:', 'config:']) {
 }
 if (/vendor:\s|^\s*services:/m.test(patch)) bad('patch 仍含 DSHL 私有扩展（vendor: 依赖 / services:）');
 else ok('无 DSHL 私有扩展');
+if (/\{\{cwd\}\}/.test(patch)) bad('patch 含已移除的 {{cwd}} 模板变量（DSH 0.3 会导致首轮组装失败）');
+else ok('不含已移除的 {{cwd}} 模板变量');
 
 console.log('[check-plugin] dist/plugin 产物');
 for (const p of ['dist/plugin/index.js', 'dist/plugin/client.js', 'dist/plugin/cordis.patch.yml']) {
@@ -61,10 +63,16 @@ for (const p of [
   'dist/plugin/skills/djian-style/SKILL.md',
   'dist/plugin/skills/djian-style/styles/README-ATTRIBUTION.md',
 ]) has(p) ? ok(p) : bad(`技能缺失: ${p}`);
-const clientHead = fs.readFileSync(path.join(ROOT, 'dist/plugin/client.js'), 'utf8').slice(0, 200);
+const clientSrc = fs.readFileSync(path.join(ROOT, 'dist/plugin/client.js'), 'utf8');
+const clientHead = clientSrc.slice(0, 200);
 clientHead.includes('__ModuleLoader__.load') && clientHead.includes('"djian"')
   ? ok('client.js 符合 ModuleLoader 契约（id=djian）')
   : bad('client.js 不符合 ModuleLoader 契约');
+if (/__(?:SECRET|CLIENT|DOM)_INTERNALS/.test(clientSrc)) {
+  bad('client.js 内联了 React 版本私有内部字段（无法同时兼容 DSH 0.2/React 18 与 0.3/React 19）');
+} else {
+  ok('client.js 无 React 版本私有内部字段（双兼容 React 18 / 19）');
+}
 
 console.log('[check-plugin] 版本一致性');
 try {

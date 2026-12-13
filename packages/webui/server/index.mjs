@@ -86,3 +86,17 @@ async function shutdown(signal) {
 }
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
+
+// 看门狗：由宿主插件拉起时（DJIAN_PARENT_PID）盯着宿主。宿主为了能自然退出已对本进程 unref，
+// 所以宿主退出不会带走我们，也不会一定触发 dispose——这里自己探测宿主是否还在，不在就收摊。
+// POSIX 上父进程死后 ppid 会变（通常变成 1）；Windows 上不变，只能靠信号 0 探活，两者并用以防 PID 复用误判。
+const HOST_PID = Number(process.env.DJIAN_PARENT_PID) || 0;
+if (HOST_PID > 0) {
+  const initialPpid = process.ppid;
+  const hostGone = () => {
+    if (process.platform !== 'win32' && initialPpid === HOST_PID && process.ppid !== initialPpid) return true;
+    try { process.kill(HOST_PID, 0); return false; } catch { return true; }
+  };
+  const watchdog = setInterval(() => { if (hostGone()) void shutdown('宿主已退出'); }, 1000);
+  watchdog.unref();
+}

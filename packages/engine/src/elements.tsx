@@ -356,17 +356,15 @@ const headAt = (tip: Pt, ang: number, len: number, wid: number) => {
 export const solidOf = (fill: Fill | undefined): string | undefined => (typeof fill === "string" ? fill : fill?.stops[fill.stops.length - 1]?.color);
 const dashArray = (dash: string | undefined, sw: number) => (dash === "dashed" ? sw * 3 + " " + sw * 2 : dash === "dotted" ? "0 " + sw * 2 : undefined);
 
-export const ShapeSvg: React.FC<{ spec: ShapeSpec; w: number; h: number; progress: number; uid: string }> = ({ spec, w, h, progress, uid }) => {
+export const ShapeSvgBody: React.FC<{ spec: ShapeSpec; w: number; h: number; progress: number; gid: string }> = ({ spec, w, h, progress, gid }) => {
   const sw = spec.stroke?.width ?? 0;
-  const instance = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const gid = "dj-fill-" + uid + instance;
   const fillRef = spec.fill === undefined ? "none" : typeof spec.fill === "string" ? spec.fill : "url(#" + gid + ")";
   const drawing = progress < 1;
   if (spec.type === "path") return <PathShape spec={spec} w={w} h={h} progress={progress} gid={gid} />;
   if (isLine(spec.type)) {
     const lw = Math.max(1, sw || 6);
     const strokePaint = spec.stroke?.color ?? solidOf(spec.fill) ?? "#ffffff";
-  const color = typeof strokePaint === "string" ? strokePaint : "url(#" + gid + "-stroke)";
+    const color = typeof strokePaint === "string" ? strokePaint : "url(#" + gid + "-stroke)";
     const cy = h / 2;
     const hl = spec.type === "line" ? 0 : Math.max(lw * 3, 12), hw = Math.max(lw * 2.2, 9);
     const start = spec.type === "doubleArrow" ? hl : 0, end = w - hl;
@@ -395,6 +393,11 @@ export const ShapeSvg: React.FC<{ spec: ShapeSpec; w: number; h: number; progres
   );
 };
 
+export const ShapeSvg: React.FC<{ spec: ShapeSpec; w: number; h: number; progress: number; uid: string }> = ({ spec, w, h, progress, uid }) => {
+  const instance = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  return <ShapeSvgBody spec={spec} w={w} h={h} progress={progress} gid={"dj-fill-" + uid + instance} />;
+};
+
 // ---------- 图片 / 图标 ----------
 const ImageBox: React.FC<{ ov: Overlay }> = ({ ov }) => {
   const resolve = React.useContext(AssetResolver);
@@ -411,8 +414,7 @@ const ImageBox: React.FC<{ ov: Overlay }> = ({ ov }) => {
   );
 };
 
-export const IconSvg: React.FC<{ name: string | undefined; color: string; strokeWidth?: number; fill?: Fill; strokeFill?: Fill; progress: number }> = ({ name, color, strokeWidth, fill, strokeFill, progress }) => {
-  const uid="dj-icon-"+React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
+export const IconSvgBody: React.FC<{ name: string | undefined; color: string; strokeWidth?: number; fill?: Fill; strokeFill?: Fill; progress: number; uid: string }> = ({ name, color, strokeWidth, fill, strokeFill, progress, uid }) => {
   const def = iconByName(name);
   if (!def) {
     return <div style={{ position: "absolute", inset: 0, border: "2px dashed " + color, borderRadius: 8, opacity: 0.5, display: "flex", alignItems: "center", justifyContent: "center", color, fontSize: 24 }}>?</div>;
@@ -425,6 +427,11 @@ export const IconSvg: React.FC<{ name: string | undefined; color: string; stroke
       {def.node.map(([tag, attrs], i) => React.createElement(tag, { key: i, ...attrs, ...(drawing ? { pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1 - progress } : {}) }))}
     </svg>
   );
+};
+
+export const IconSvg: React.FC<{ name: string | undefined; color: string; strokeWidth?: number; fill?: Fill; strokeFill?: Fill; progress: number }> = (props) => {
+  const uid="dj-icon-"+React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  return <IconSvgBody {...props} uid={uid} />;
 };
 
 import { Ambient } from './AmbientEffects';

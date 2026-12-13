@@ -1,9 +1,8 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { AbsoluteFill, continueRender, delayRender, cancelRender, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { Overlay, Timeline, TrackMatte } from './schema';
 import { sharedSnapshot } from './sharedElements';
-import { ShapeSvg, IconSvg } from './elements';
+import { ShapeSvgBody, IconSvgBody } from './elements';
 import { Paint } from './paint';
 import { gradientOverlay } from './gradient';
 import { resolveAnimations } from './presets';
@@ -13,6 +12,35 @@ import { overlayFontFamily } from './fonts';
 
 export const MatteTimeline = React.createContext<Timeline | null>(null);
 const escapeXml=(s:string)=>s.replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]!));
+const SVG_CASE_ATTRS=new Set(['viewBox','preserveAspectRatio','pathLength','gradientUnits','gradientTransform','patternUnits','patternTransform','clipPathUnits','filterUnits','maskUnits','spreadMethod','stdDeviation','baseFrequency','numOctaves','tableValues','markerWidth','markerHeight','refX','refY','textLength','lengthAdjust','startOffset']);
+const CSS_UNITLESS=new Set(['opacity','zIndex','fontWeight','lineHeight','flex','flexGrow','flexShrink','order','zoom','fillOpacity','strokeOpacity','stopOpacity','strokeMiterlimit']);
+const cssText=(style:Record<string,unknown>)=>Object.entries(style).flatMap(([k,v])=>{
+  if(v===undefined||v===null||v==='')return [];
+  const name=k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase());
+  const val=typeof v==='number'&&v!==0&&!CSS_UNITLESS.has(k)?`${v}px`:String(v);
+  return [`${name}:${val}`];
+}).join(';');
+// Pure React-version-agnostic SVG serializer so browser bundles do not inline
+// version-specific react-dom/server internals (React 18 vs React 19).
+function svgMarkup(node:React.ReactNode):string{
+  if(node===null||node===undefined||typeof node==='boolean')return '';
+  if(typeof node==='string'||typeof node==='number')return escapeXml(String(node));
+  if(Array.isArray(node))return node.map(svgMarkup).join('');
+  if(typeof node!=='object'||!('type' in node))return '';
+  const el=node as React.ReactElement<Record<string,unknown>>;
+  if(el.type===React.Fragment)return svgMarkup(el.props.children as React.ReactNode);
+  if(typeof el.type==='function')return svgMarkup((el.type as (p:Record<string,unknown>)=>React.ReactNode)(el.props));
+  if(typeof el.type!=='string')return '';
+  let attrs='';
+  for(const [k,v] of Object.entries(el.props)){
+    if(k==='children'||k==='key'||k==='ref'||v===undefined||v===null||v===false)continue;
+    if(k==='style'&&typeof v==='object'){const s=cssText(v as Record<string,unknown>);if(s)attrs+=` style="${escapeXml(s)}"`;continue;}
+    const name=k==='className'?'class':SVG_CASE_ATTRS.has(k)?k:k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase());
+    attrs+=` ${name}="${v===true?'':escapeXml(String(v))}"`;
+  }
+  const inner=svgMarkup(el.props.children as React.ReactNode);
+  return inner?`<${el.type}${attrs}>${inner}</${el.type}>`:`<${el.type}${attrs}/>`;
+}
 const imageCache=new Map<string,Promise<string>>();
 function embeddedImage(url:string):Promise<string>{
   if(url.startsWith('data:'))return Promise.resolve(url);
@@ -28,13 +56,13 @@ export function matteImage(source:Overlay|undefined,t:Timeline,seconds:number,sp
     const w=(o.w??.8)*W,h=o.h!==undefined?o.h*H:o.kind==='shape'||o.kind==='image'||o.kind==='icon'?w:o.fontSize*(o.lineHeight??1.3)*o.text.split('\n').length;
     const progress=evalKeyframes(a?.progress,sec)??1;
     let graphic='';
-    if(o.kind==='shape'&&o.shape)graphic=renderToStaticMarkup(<ShapeSvg spec={o.shape} w={w} h={h} progress={progress} uid={'matte-'+o.id}/>);
-    else if(o.kind==='icon')graphic=renderToStaticMarkup(<svg width={w} height={h}><IconSvg name={o.icon?.name} color={o.color} fill={o.icon?.fill} strokeFill={o.icon?.strokeFill} strokeWidth={o.icon?.strokeWidth} progress={progress}/></svg>);
+    if(o.kind==='shape'&&o.shape)graphic=svgMarkup(<ShapeSvgBody spec={o.shape} w={w} h={h} progress={progress} gid={'dj-fill-matte-'+o.id}/>);
+    else if(o.kind==='icon')graphic=svgMarkup(<svg width={w} height={h}><IconSvgBody name={o.icon?.name} color={o.color} fill={o.icon?.fill} strokeFill={o.icon?.strokeFill} strokeWidth={o.icon?.strokeWidth} progress={progress} uid={'dj-icon-matte-'+o.id}/></svg>);
     else if(o.kind==='image'&&image)graphic=`<svg width="${w}" height="${h}"><defs><clipPath id="round"><rect width="${w}" height="${h}" rx="${o.image?.radius??0}"/></clipPath></defs><image width="${w}" height="${h}" href="${escapeXml(image)}" preserveAspectRatio="${o.image?.fit==='fill'?'none':o.image?.fit==='contain'?'xMidYMid meet':'xMidYMid slice'}" clip-path="url(#round)"/></svg>`;
     else if(o.kind!=='image'){
       const align=o.align??'center',x=align==='left'?0:align==='right'?w:w/2;
       const fill=o.textFill??o.color,stroke=o.textStrokeFill??o.stroke?.color;
-      graphic=renderToStaticMarkup(<svg width={w} height={h}>
+      graphic=svgMarkup(<svg width={w} height={h}>
         <defs><Paint fill={fill} id="matte-text-fill"/>{stroke&&<Paint fill={stroke} id="matte-text-stroke"/>}</defs>
         <text fontFamily={overlayFontFamily(o.fontFamily)} fontSize={o.fontSize} fontWeight={o.fontWeight??400} fontStyle={o.italic?'italic':'normal'}
           fill={typeof fill==='string'?fill:'url(#matte-text-fill)'} stroke={typeof stroke==='string'?stroke:stroke?'url(#matte-text-stroke)':undefined} strokeWidth={o.stroke?.width??0} paintOrder="stroke fill"
