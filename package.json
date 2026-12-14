@@ -1,6 +1,6 @@
 {
   "name": "djian",
-  "version": "3.2.1",
+  "version": "3.3.0",
   "private": true,
   "description": "D剪 · AI 视频剪辑 — 标准 DSH 插件：与 AI 协同剪辑视频（时间线引擎、右侧栏剪辑面板、djian_* 原生工具、资源库面板）",
   "author": { "name": "Loliyer520" },
